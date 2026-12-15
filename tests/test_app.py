@@ -320,10 +320,14 @@ def app_state(tmp_path: Path) -> AppState:
     return state
 
 
+TEST_TOKEN = "test-token-not-a-secret"
+
+
 @pytest.fixture
-def client(app_state: AppState) -> TestClient:
+def client(app_state: AppState, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     del app_state
-    return TestClient(app)
+    monkeypatch.setenv("GOVERNOR_API_TOKEN", TEST_TOKEN)
+    return TestClient(app, headers={"Authorization": f"Bearer {TEST_TOKEN}"})
 
 
 # ─── Health & Metrics ───────────────────────────────────────────────────────
@@ -711,3 +715,51 @@ def test_status_defaults_to_enforcing_mode(client: TestClient) -> None:
     body = client.get("/v1/status").json()
     assert body["mode"] == "enforcing"
     assert body["flags_since_start"] == {"would_deny": 0, "projection_mismatch": 0}
+
+
+# ─── Auth on mutating endpoints ─────────────────────────────────────────────
+MUTATING = [
+    ("/calc/calibrate", {}),
+    ("/v1/check", {}),
+    ("/v1/submit", {}),
+    ("/v1/register", {}),
+    ("/v1/kill/b-1", None),
+    ("/v1/kill-switch", {}),
+    ("/v1/reconcile/b-1", {}),
+]
+
+
+@pytest.mark.parametrize("path,body", MUTATING)
+def test_mutating_endpoints_reject_missing_and_wrong_token(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch, path: str, body: object
+) -> None:
+    del app_state
+    monkeypatch.setenv("GOVERNOR_API_TOKEN", TEST_TOKEN)
+    anon = TestClient(app)
+    assert anon.post(path, json=body).status_code == 401
+    wrong = anon.post(path, json=body, headers={"Authorization": "Bearer nope"})
+    assert wrong.status_code == 401
+    basic = anon.post(path, json=body, headers={"Authorization": f"Basic {TEST_TOKEN}"})
+    assert basic.status_code == 401
+
+
+@pytest.mark.parametrize("path,body", MUTATING)
+def test_mutating_endpoints_fail_closed_when_token_unset(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch, path: str, body: object
+) -> None:
+    del app_state
+    monkeypatch.delenv("GOVERNOR_API_TOKEN", raising=False)
+    r = TestClient(app).post(path, json=body, headers={"Authorization": "Bearer "})
+    assert r.status_code == 401
+    assert "not set" in r.json()["detail"]
+
+
+def test_valid_token_passes_auth_and_reads_stay_open(
+    client: TestClient, app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = client.post("/v1/kill-switch", json={"on": False})
+    assert r.status_code == 200
+    # Reads need no token.
+    anon = TestClient(app)
+    assert anon.get("/healthz").status_code == 200
+    assert anon.get("/v1/status").status_code in (200, 503)

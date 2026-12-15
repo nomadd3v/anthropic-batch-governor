@@ -185,7 +185,7 @@ export class CalcTokensClient {
     try {
       const response = await this.fetchImpl(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: calcAuthHeaders(),
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -217,4 +217,14 @@ export class CalcTokensClient {
       clearTimeout(timeout);
     }
   }
+}
+
+/** JSON headers plus a bearer token from GOVERNOR_API_TOKEN when set (/calc/calibrate requires it). */
+function calcAuthHeaders(): Record<string, string> {
+  const token = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process?.env?.GOVERNOR_API_TOKEN;
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return headers;
 }

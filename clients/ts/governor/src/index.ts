@@ -280,7 +280,7 @@ async function postJson<TResult>(
   try {
     response = await config.fetchImpl(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
@@ -542,3 +542,13 @@ export class GovernorAnthropic extends Anthropic {
 }
 
 export default GovernorAnthropic;
+
+/** JSON headers plus a bearer token from GOVERNOR_API_TOKEN when set (mutating endpoints require it). */
+function authHeaders(): Record<string, string> {
+  const token = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process?.env?.GOVERNOR_API_TOKEN;
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return headers;
+}

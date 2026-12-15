@@ -61,6 +61,13 @@ from .exceptions import (
 )
 
 
+
+def _authHeaders() -> dict[str, str]:
+    """Bearer header from ``GOVERNOR_API_TOKEN`` (mutating endpoints require it)."""
+    token = os.environ.get("GOVERNOR_API_TOKEN", "")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 # ─── Constants ──────────────────────────────────────────────────────────────
 DEFAULT_GOVERNOR_BASE_URL: Final[str] = "http://127.0.0.1:5185"
 GOVERNOR_BASE_URL_ENV: Final[str] = "GOVERNOR_BASE_URL"
@@ -331,7 +338,7 @@ class _GovernorHttp:
         """
         fingerprint = buildBatchFingerprint(requests=requests, model=model)
         with httpx.Client(
-            base_url=self._base_url, timeout=self._timeout
+            base_url=self._base_url, timeout=self._timeout, headers=_authHeaders()
         ) as http:
             projection = self._postProjection(http, requests, model)
             approval_id = self._postCheck(
@@ -453,7 +460,7 @@ class _GovernorHttp:
         """Async variant of :meth:`projectAndSubmit`."""
         fingerprint = buildBatchFingerprint(requests=requests, model=model)
         async with httpx.AsyncClient(
-            base_url=self._base_url, timeout=self._timeout
+            base_url=self._base_url, timeout=self._timeout, headers=_authHeaders()
         ) as http:
             projection = await self._postProjectionAsync(http, requests, model)
             approval_id = await self._postCheckAsync(

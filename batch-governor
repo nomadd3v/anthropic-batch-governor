@@ -24,6 +24,7 @@
 #
 # Environment:
 #   GOVERNOR_BASE_URL — default http://127.0.0.1:5185
+#   GOVERNOR_API_TOKEN — bearer token; the server requires it on mutating calls
 
 set -euo pipefail
 
@@ -66,6 +67,9 @@ _api() {
         -X "$method"
         -H "Content-Type: application/json"
     )
+    if [[ -n "${GOVERNOR_API_TOKEN:-}" ]]; then
+        curl_args+=(-H "Authorization: Bearer ${GOVERNOR_API_TOKEN}")
+    fi
     if [[ -n "$body" ]]; then
         curl_args+=(--data "$body")
     fi

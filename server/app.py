@@ -16,6 +16,7 @@ the singletons through :func:`get_state` before calling the endpoint.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -24,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Final, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from pydantic import BaseModel
 
 from server.anthropic_client import (
@@ -201,6 +202,35 @@ def get_state() -> AppState:
             detail="service not initialised (no AppState)",
         )
     return _STATE
+
+
+# ─── Auth ───────────────────────────────────────────────────────────────────
+API_TOKEN_ENV: Final[str] = "GOVERNOR_API_TOKEN"
+
+
+def require_token(authorization: str | None = Header(default=None)) -> None:
+    """Bearer-token gate for every mutating endpoint.
+
+    The token comes from ``GOVERNOR_API_TOKEN`` (read per request). Fail
+    closed: if it is unset, mutating endpoints reject every caller. The
+    comparison is constant-time. Read-only endpoints (``/healthz``,
+    ``/metrics``, ``/v1/status``, calculator reads) stay open.
+    """
+    expected = os.environ.get(API_TOKEN_ENV, "")
+    if not expected:
+        raise HTTPException(
+            status_code=401,
+            detail=f"{API_TOKEN_ENV} is not set on the server; mutating endpoints are disabled",
+        )
+    scheme, _, supplied = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(
+        supplied.strip().encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="missing or invalid bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 # ─── Lifespan ───────────────────────────────────────────────────────────────
@@ -425,7 +455,7 @@ async def calc_project_batch(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.post("/calc/calibrate", response_model=CalibrateResponse)
+@app.post("/calc/calibrate", dependencies=[Depends(require_token)], response_model=CalibrateResponse)
 async def calc_calibrate(
     body: CalibrateRequest,
     state: AppState = Depends(get_state),
@@ -503,7 +533,7 @@ async def _readReservoirSize(
 
 
 # ─── Governor Endpoints ─────────────────────────────────────────────────────
-@app.post("/v1/check", response_model=GatewayDecision)
+@app.post("/v1/check", dependencies=[Depends(require_token)], response_model=GatewayDecision)
 async def governor_check(
     body: CheckRequest,
     state: AppState = Depends(get_state),
@@ -544,7 +574,7 @@ async def governor_check(
     return decision
 
 
-@app.post("/v1/submit", response_model=SubmitResponse)
+@app.post("/v1/submit", dependencies=[Depends(require_token)], response_model=SubmitResponse)
 async def governor_submit(
     body: SubmitRequest,
     state: AppState = Depends(get_state),
@@ -597,7 +627,7 @@ async def governor_submit(
     return SubmitResponse(batch_id=batch_id, approval_id=body.approval_id)
 
 
-@app.post("/v1/register", response_model=OkResponse)
+@app.post("/v1/register", dependencies=[Depends(require_token)], response_model=OkResponse)
 async def governor_register(
     body: RegisterRequest,
     state: AppState = Depends(get_state),
@@ -670,7 +700,7 @@ async def governor_status(
     )
 
 
-@app.post("/v1/kill/{batch_id}", response_model=KillResponse)
+@app.post("/v1/kill/{batch_id}", dependencies=[Depends(require_token)], response_model=KillResponse)
 async def governor_kill(
     batch_id: str = Path(..., min_length=1),
     state: AppState = Depends(get_state),
@@ -693,7 +723,7 @@ async def governor_kill(
     return KillResponse(canceled=True, batch_id=batch_id)
 
 
-@app.post("/v1/kill-switch", response_model=OkResponse)
+@app.post("/v1/kill-switch", dependencies=[Depends(require_token)], response_model=OkResponse)
 async def governor_kill_switch(
     body: KillSwitchRequest,
     state: AppState = Depends(get_state),
@@ -732,6 +762,7 @@ async def governor_kill_switch(
 
 @app.post(
     "/v1/reconcile/{batch_id}",
+    dependencies=[Depends(require_token)],
     response_model=ReconcileResponse,
 )
 async def governor_reconcile(

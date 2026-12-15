@@ -36,6 +36,13 @@ from .types import (
 )
 
 
+
+def _authHeaders() -> dict[str, str]:
+    """Bearer header from ``GOVERNOR_API_TOKEN`` (mutating endpoints require it)."""
+    token = os.environ.get("GOVERNOR_API_TOKEN", "")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 DEFAULT_GOVERNOR_BASE_URL: Final[str] = "http://127.0.0.1:5185"
 DEFAULT_TIMEOUT_SECONDS: Final[float] = 10.0
 
@@ -67,14 +74,14 @@ class CalcTokensClient:
     def _syncClient(self) -> httpx.Client:
         if self._sync is None:
             self._sync = httpx.Client(
-                base_url=self._base_url, timeout=self._timeout
+                base_url=self._base_url, timeout=self._timeout, headers=_authHeaders()
             )
         return self._sync
 
     def _asyncClient(self) -> httpx.AsyncClient:
         if self._async is None:
             self._async = httpx.AsyncClient(
-                base_url=self._base_url, timeout=self._timeout
+                base_url=self._base_url, timeout=self._timeout, headers=_authHeaders()
             )
         return self._async
 

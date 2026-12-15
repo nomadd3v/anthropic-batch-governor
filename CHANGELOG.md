@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Project
 
 ## [Unreleased]
 
+### Security
+
+- Bearer-token auth (`GOVERNOR_API_TOKEN`, constant-time compare, fail closed when unset) on every mutating endpoint: `/v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/{id}`, `/v1/kill-switch`, `/v1/reconcile/{id}`, `/calc/calibrate`. Clients and CLI send the token from the environment. Breaking: callers must set the same token.
+
 ### Added
 
 - **Permissive mode — governor as auditor instead of gatekeeper** (`GOVERNOR_MODE=permissive|enforcing`, env or `governor_mode:` in `config/apps.yaml`; env wins; default `enforcing` = unchanged behavior). In permissive mode a request that enforcing would DENY is instead APPROVED and **flagged for review** (`would_deny`) rather than blocked. Budget is still reserved and the would-be denial reasons are recorded on the APPROVED audit row's `reasons` column. The emergency kill switch is never auto-approved in either mode.
