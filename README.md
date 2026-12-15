@@ -1,5 +1,7 @@
 # batch-governor
 
+[![CI](https://github.com/nomadd3v/anthropic-batch-governor/actions/workflows/ci.yml/badge.svg)](https://github.com/nomadd3v/anthropic-batch-governor/actions/workflows/ci.yml)
+
 Anthropic batch governance for apps that call the Anthropic Batch API. Prevents rogue agents from burning the API budget — and gives every project a standalone, accurate token/cost calculator so projections replace assumptions.
 
 Born from the **2026-04-15 incident**: `deploy_agent.py` burned $40–65 on a rebuild that should have cost $6–8. Root causes were uncontrolled batch sizes, miscalculated cache amortization (1h TTL at N=50 costs more than no cache), orphan re-submissions, and no actual-vs-projected reconciliation. This service makes that failure mode unrepeatable.
@@ -49,6 +51,7 @@ pip install -e .
 # 2. Env — hot state defaults to the local Redis on :6379 (see ADR-007)
 export REDIS_URL=redis://127.0.0.1:6379/0
 export ANTHROPIC_API_KEY=...
+export GOVERNOR_API_TOKEN=$(openssl rand -hex 32)   # required for mutating endpoints (see Authentication)
 export SUPABASE_URL=https://<project-ref>.supabase.co
 export SUPABASE_SERVICE_ROLE_KEY=...
 # Optional fallback — only used if REDIS_URL is unset AND both are present:
@@ -65,6 +68,10 @@ uvicorn server.app:app --host 127.0.0.1 --port 5185
 curl http://127.0.0.1:5185/healthz
 ./batch-governor status
 ```
+
+## Authentication
+
+Every mutating endpoint (`/v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/{id}`, `/v1/kill-switch`, `/v1/reconcile/{id}`, `/calc/calibrate`) requires `Authorization: Bearer $GOVERNOR_API_TOKEN`. The server reads the token from the environment, compares it in constant time, and fails closed: with no token configured those endpoints reject everyone. The Python and TypeScript clients and the CLI send `GOVERNOR_API_TOKEN` automatically. Read-only endpoints (`/healthz`, `/metrics`, `/v1/status`, calculator reads) are open, so keep the service on loopback or a private network.
 
 ## Tests
 
@@ -154,7 +161,8 @@ Mirrors a lock CLI's style — non-zero exit on DENIED so shell callers can `||`
 
 ## Documentation
 
-- [`TOOLS.md`](./TOOLS.md) — tool entry (what, why, iteration history)
+- [`TOOLS.md`](./TOOLS.md) — components, environment, known limits
+- [`ROLLOUT.md`](./ROLLOUT.md) — adopting the governor in an app
 - [`docs/adr/`](./docs/adr/) — architectural decision records
   - [ADR-001 — HTTP service over linked lib](./docs/adr/ADR-001-http-service-over-linked-lib.md)
   - [ADR-002 — Upstash for state](./docs/adr/ADR-002-upstash-for-state.md) *(superseded by ADR-007)*
