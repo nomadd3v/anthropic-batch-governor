@@ -381,6 +381,44 @@ def test_calc_estimate_input_falls_back_to_heuristic(client: TestClient) -> None
     assert body["tokens"] > 0
 
 
+def test_calc_estimate_input_requires_token(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del app_state
+    monkeypatch.setenv("GOVERNOR_API_TOKEN", TEST_TOKEN)
+    body = {
+        "model": "claude-haiku-4-5-20251001",
+        "messages": [{"role": "user", "content": "hi"}],
+        "use_count_tokens": False,
+    }
+    anon = TestClient(app)
+    assert anon.post("/calc/estimate-input", json=body).status_code == 401
+    wrong = anon.post(
+        "/calc/estimate-input", json=body, headers={"Authorization": "Bearer nope"}
+    )
+    assert wrong.status_code == 401
+    ok = anon.post(
+        "/calc/estimate-input",
+        json=body,
+        headers={"Authorization": f"Bearer {TEST_TOKEN}"},
+    )
+    assert ok.status_code == 200
+
+
+def test_calc_estimate_input_fails_closed_when_token_unset(
+    app_state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del app_state
+    monkeypatch.delenv("GOVERNOR_API_TOKEN", raising=False)
+    r = TestClient(app).post(
+        "/calc/estimate-input",
+        json={"model": "claude-haiku-4-5-20251001", "messages": []},
+        headers={"Authorization": "Bearer "},
+    )
+    assert r.status_code == 401
+    assert "not set" in r.json()["detail"]
+
+
 # ─── Calculator: project-output + calibrate ─────────────────────────────────
 def test_project_output_uses_fallback_without_calibration(
     client: TestClient,

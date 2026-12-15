@@ -24,9 +24,9 @@ Environment:
 
 Authentication. These endpoints need `Authorization: Bearer $GOVERNOR_API_TOKEN`:
 `POST /v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/{batch_id}`,
-`/v1/kill-switch`, `/v1/reconcile/{batch_id}`, and `POST /calc/calibrate`.
+`/v1/kill-switch`, `/v1/reconcile/{batch_id}`, `POST /calc/calibrate` and `POST /calc/estimate-input`.
 The token is compared in constant time. Read-only endpoints (`/healthz`,
-`/metrics`, `/v1/status`, `/calc/pricing`, and the stateless `/calc/*`
+`/metrics`, `/v1/status`, `/calc/pricing`, and the stateless `/calc/project-*`
 projections) need no token. Bind the service to loopback or a private
 network regardless; the token is a second layer, not a substitute.
 

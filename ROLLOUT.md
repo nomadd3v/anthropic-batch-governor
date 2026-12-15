@@ -12,7 +12,7 @@ uvicorn server.app:app --host 127.0.0.1 --port 5185
 ```
 
 Mutating endpoints (`/v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/*`,
-`/v1/kill-switch`, `/v1/reconcile/*`, `/calc/calibrate`) require
+`/v1/kill-switch`, `/v1/reconcile/*`, `/calc/calibrate`, `/calc/estimate-input`) require
 `Authorization: Bearer <token>`. The bundled clients and CLI read
 `GOVERNOR_API_TOKEN` from the environment and add the header for you.
 

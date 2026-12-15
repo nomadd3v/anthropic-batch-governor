@@ -42,11 +42,8 @@ apps:
     <<: *defaults
     per_submit_cap_usd: 3.00
 
-  # example-app's long-running deploy agent. Originally burned $40–65 on
-  # 2026-04-15 when batch pipeline was inline. Batch pipeline extracted to
-  # batch_pipeline.py (CLI-only) on 2026-04-17 — deploy_agent now has ZERO
-  # Anthropic calls. Re-enabled 2026-04-21: daily_ceiling_usd is a backstop
-  # in case batch calls are ever re-added inline.
+  # Example long-running deploy agent. Batch pipeline lives in a CLI-only script;
+  # daily_ceiling_usd is a backstop in case batch calls are ever added inline.
   example-deploy-agent:
     <<: *defaults
     allow_daemon: true

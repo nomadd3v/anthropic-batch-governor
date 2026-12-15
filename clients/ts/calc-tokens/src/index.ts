@@ -219,7 +219,7 @@ export class CalcTokensClient {
   }
 }
 
-/** JSON headers plus a bearer token from GOVERNOR_API_TOKEN when set (/calc/calibrate requires it). */
+/** JSON headers plus a bearer token from GOVERNOR_API_TOKEN when set (/calc/calibrate and /calc/estimate-input require it). */
 function calcAuthHeaders(): Record<string, string> {
   const token = (
     globalThis as { process?: { env?: Record<string, string | undefined> } }

@@ -214,7 +214,9 @@ def require_token(authorization: str | None = Header(default=None)) -> None:
     The token comes from ``GOVERNOR_API_TOKEN`` (read per request). Fail
     closed: if it is unset, mutating endpoints reject every caller. The
     comparison is constant-time. Read-only endpoints (``/healthz``,
-    ``/metrics``, ``/v1/status``, calculator reads) stay open.
+    ``/metrics``, ``/v1/status``, ``/calc/pricing`` and the stateless
+    ``/calc/project-*`` projections) stay open. ``/calc/estimate-input`` is
+    gated because it spends the server's Anthropic key via ``count_tokens``.
     """
     expected = os.environ.get(API_TOKEN_ENV, "")
     if not expected:
@@ -372,7 +374,11 @@ async def metrics() -> Response:
 
 
 # ─── Calculator Endpoints ───────────────────────────────────────────────────
-@app.post("/calc/estimate-input", response_model=EstimateInputResponse)
+@app.post(
+    "/calc/estimate-input",
+    dependencies=[Depends(require_token)],
+    response_model=EstimateInputResponse,
+)
 async def calc_estimate_input(
     body: EstimateInputRequest,
     state: AppState = Depends(get_state),

@@ -38,7 +38,7 @@ from .types import (
 
 
 def _authHeaders() -> dict[str, str]:
-    """Bearer header from ``GOVERNOR_API_TOKEN`` (mutating endpoints require it)."""
+    """Bearer header from ``GOVERNOR_API_TOKEN`` (mutating endpoints and /calc/estimate-input require it)."""
     token = os.environ.get("GOVERNOR_API_TOKEN", "")
     return {"Authorization": f"Bearer {token}"} if token else {}
 

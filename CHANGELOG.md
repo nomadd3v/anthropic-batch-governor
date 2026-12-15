@@ -34,7 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Project
 
 ### Added
 
-- Initial release following the 2026-04-15 example-app incident ($40–65 rebuild vs $6–8 target).
+- Initial release.
 - FastAPI service on port 5185 hosting two peer modules:
   - **Token Calculator** (`/calc/*`) — standalone cost projector with Anthropic `count_tokens` as source of truth, per-operation reservoir-based P50/P95/P99 output projection, cache-amortization math with break-even warnings.
   - **Batch Governor** (`/v1/*`) — pre-submit gate with 9 denial codes, one-shot submit, kill-switch, post-flight reconciliation.
@@ -50,7 +50,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Project
 ### Migrated
 
 - `example-app/agent/pt_rank_batch.py` — routes through governor with `app="example-rank-batch"`.
-- `example-app/agent/deploy_agent.py` — routes through governor; startup health check + `allow_daemon` gate in config/apps.yaml.
 - `example-app/app/api/extract/route.ts` — pricing constants replaced with calculator client; calibration feedback loop installed.
 - `example-extractor/app/api/extract-ai/route.ts` — calibration only (single-shot, no gating).
 

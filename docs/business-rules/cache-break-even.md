@@ -47,9 +47,9 @@ Which means:
 
 If N is below the break-even, the cache write cost exceeds what the reads save.
 
-## The 2026-04-15 mistake
+## The common mistake (illustrative)
 
-The deploy_agent.py code set `cache_mode="1h"` believing it would save money. But at the actual wave sizes (sometimes N=1, N=2, rarely above 5 per cache window), the 2.0× write multiplier lost money on every small wave. Cumulative drift over a rebuild contributed to the $40–65 overrun.
+Setting `cache_mode="1h"` in the belief that it always saves money. At small wave sizes (N=1, N=2, rarely above 5 per cache window), the 2.0× write multiplier loses money on every wave, and the loss accumulates over a large rebuild.
 
 ## What the governor does
 

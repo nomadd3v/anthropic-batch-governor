@@ -4,7 +4,7 @@
 
 Anthropic batch governance for apps that call the Anthropic Batch API. Prevents rogue agents from burning the API budget — and gives every project a standalone, accurate token/cost calculator so projections replace assumptions.
 
-Born from the **2026-04-15 incident**: `deploy_agent.py` burned $40–65 on a rebuild that should have cost $6–8. Root causes were uncontrolled batch sizes, miscalculated cache amortization (1h TTL at N=50 costs more than no cache), orphan re-submissions, and no actual-vs-projected reconciliation. This service makes that failure mode unrepeatable.
+The failure modes it targets: uncontrolled batch sizes, miscalculated cache amortization (a 1-hour cache write costs 2x input, so small waves lose money; see `docs/business-rules/cache-break-even.md`), orphan re-submissions, and no actual-vs-projected reconciliation. The gate denies or warns on each of these. Fail-open is deliberate (ADR-005): if the governor service is down, the wrapper passes calls straight to the SDK, so a down governor gives no protection. The Anthropic workspace spend cap is the backstop.
 
 ## What lives here
 
@@ -39,11 +39,11 @@ Two peer modules hosted by one FastAPI service on **port 5185**:
               └─────────────┘  └───────────────────┘
 ```
 
-## Quickstart (New Developer Test: 30 minutes)
+## Quickstart
 
 ```bash
 # 1. Install
-cd "$HOME/src/batch-governor"
+cd anthropic-batch-governor
 python3 -m venv .venv && source .venv/bin/activate
 # (or: uv venv .venv && source .venv/bin/activate)
 pip install -e .
@@ -71,7 +71,7 @@ curl http://127.0.0.1:5185/healthz
 
 ## Authentication
 
-Every mutating endpoint (`/v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/{id}`, `/v1/kill-switch`, `/v1/reconcile/{id}`, `/calc/calibrate`) requires `Authorization: Bearer $GOVERNOR_API_TOKEN`. The server reads the token from the environment, compares it in constant time, and fails closed: with no token configured those endpoints reject everyone. The Python and TypeScript clients and the CLI send `GOVERNOR_API_TOKEN` automatically. Read-only endpoints (`/healthz`, `/metrics`, `/v1/status`, calculator reads) are open, so keep the service on loopback or a private network.
+Every mutating endpoint (`/v1/check`, `/v1/submit`, `/v1/register`, `/v1/kill/{id}`, `/v1/kill-switch`, `/v1/reconcile/{id}`, `/calc/calibrate`) and `POST /calc/estimate-input` (it spends the server's Anthropic key via `count_tokens`) requires `Authorization: Bearer $GOVERNOR_API_TOKEN`. The server reads the token from the environment, compares it in constant time, and fails closed: with no token configured those endpoints reject everyone. The Python and TypeScript clients and the CLI send `GOVERNOR_API_TOKEN` automatically. Read-only endpoints (`/healthz`, `/metrics`, `/v1/status`, `/calc/pricing`) and the stateless projections (`/calc/project-output`, `/calc/project-cost`, `/calc/project-batch`, which only do arithmetic and read calibration data) are open, so keep the service on loopback or a private network.
 
 ## Tests
 
@@ -85,13 +85,13 @@ pytest -q                 # hermetic: fake Redis + fake ledger, no network, no A
 The plists and `launchd/run-*.sh` contain `/path/to/batch-governor` placeholders: replace them with your checkout path (and point `ENV_FILE` at your own env file) before running `launchd/install.sh`.
 
 For persistent operation on macOS, load the service + monitor under `launchd`. This
-section is macOS-only; other nodes have no `launchd` and must supervise it another way
+section is macOS-only; on other platforms supervise it another way
 (e.g. a cron `@reboot` + minute tick, as rezd does).
 
 ```bash
 # 1. Activate env at the project root (brings REDIS_URL, ANTHROPIC_API_KEY,
 #    SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY onto your shell via direnv)
-cd "$HOME/src/batch-governor"
+cd anthropic-batch-governor
 direnv allow .
 
 # 2. Install + bootstrap both launchd jobs (safe to re-run to pick up plist edits)
@@ -110,7 +110,7 @@ tail -f /tmp/batch-governor-monitor.out.log /tmp/batch-governor-monitor.err.log
 bash launchd/uninstall.sh
 ```
 
-The plists call `launchd/run-service.sh` / `launchd/run-monitor.sh` wrappers so credentials are sourced from the canonical `.env.local` at spawn time rather than being embedded in `~/Library/LaunchAgents/*.plist`.
+The plists call `launchd/run-service.sh` / `launchd/run-monitor.sh` wrappers so credentials are sourced from your env file at spawn time rather than being embedded in `~/Library/LaunchAgents/*.plist`.
 
 ## Using from an app
 
@@ -157,7 +157,7 @@ batch-governor ledger tail [n]
 batch-governor budget <app>
 ```
 
-Mirrors a lock CLI's style — non-zero exit on DENIED so shell callers can `||` correctly.
+Non-zero exit on DENIED so shell callers can `||` correctly.
 
 ## Documentation
 
@@ -173,13 +173,13 @@ Mirrors a lock CLI's style — non-zero exit on DENIED so shell callers can `||`
   - [ADR-007 — Local Redis for state](./docs/adr/ADR-007-local-redis-for-state.md)
 - [`docs/business-rules/`](./docs/business-rules/) — plain-English governance rules
   - [denial-rules.md](./docs/business-rules/denial-rules.md) — every denial code explained
-  - [cache-break-even.md](./docs/business-rules/cache-break-even.md) — the 2026-04-15 lesson in math form
+  - [cache-break-even.md](./docs/business-rules/cache-break-even.md) — the cache break-even math
 
 ## Failure modes (summary)
 
 | Failure | Behavior |
 |---|---|
-| Governor service down | Wrapper library logs warning + fires PushNotification; passes through to raw SDK (**fail-open**, per ADR-005) |
+| Governor service down | Wrapper library logs warning + fires a push notification; passes through to raw SDK (**fail-open**, per ADR-005) |
 | Redis down | Same as above — gate returns `STATE_UNAVAILABLE` and the wrapper falls through |
 | Supabase down | Ledger writes queue to `/tmp/governor-ledger-queue/`; gate does not block |
 | Monitor down | Heartbeat expires in 180s; gate continues approving; Anthropic workspace cap is backstop |
